@@ -1,0 +1,235 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// User models
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  password      String
+  name          String
+  dateOfBirth   DateTime?
+  phone         String?
+  role          UserRole  @default(PATIENT)
+  emailVerified DateTime?
+  image         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Relations
+  patient       Patient?
+  clinicStaff   ClinicStaff?
+  sessions      Session[]
+  accounts      Account[]
+}
+
+model Patient {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  medicalHistory  Json?
+  emergencyContact String?
+  insurance       Json?
+  
+  // Relations
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  visionTests     VisionTest[]
+  reports         Report[]
+  appointments    Appointment[]
+}
+
+model Clinic {
+  id              String   @id @default(cuid())
+  name            String
+  address         String
+  phone           String
+  email           String
+  website         String?
+  license         String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  // Relations
+  staff           ClinicStaff[]
+  reports         Report[]
+  appointments    Appointment[]
+}
+
+model ClinicStaff {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  clinicId        String
+  position        String
+  isAdmin         Boolean  @default(false)
+  
+  // Relations
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clinic          Clinic   @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  reviewedReports Report[] @relation("ReviewedReports")
+}
+
+// Vision Test models
+model VisionTest {
+  id              String   @id @default(cuid())
+  patientId       String
+  testType        TestType
+  results         Json
+  deviceInfo      Json?
+  startedAt       DateTime @default(now())
+  completedAt     DateTime?
+  
+  // Relations
+  patient         Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  report          Report?
+  eyeMovements    EyeMovement[]
+  pupilResponses  PupilResponse[]
+}
+
+model EyeMovement {
+  id              String   @id @default(cuid())
+  testId          String
+  timestamp       DateTime
+  leftEyeX        Float
+  leftEyeY        Float
+  rightEyeX       Float
+  rightEyeY       Float
+  gazeDirection   String?
+  
+  // Relations
+  test            VisionTest @relation(fields: [testId], references: [id], onDelete: Cascade)
+}
+
+model PupilResponse {
+  id              String   @id @default(cuid())
+  testId          String
+  timestamp       DateTime
+  leftPupilSize   Float
+  rightPupilSize  Float
+  lightLevel      Float
+  
+  // Relations
+  test            VisionTest @relation(fields: [testId], references: [id], onDelete: Cascade)
+}
+
+// Report models
+model Report {
+  id              String   @id @default(cuid())
+  testId          String   @unique
+  patientId       String
+  clinicId        String?
+  triageLevel     TriageLevel
+  findings        Json
+  recommendations Json
+  pdfUrl          String?
+  status          ReportStatus @default(PENDING)
+  createdAt       DateTime @default(now())
+  reviewedAt      DateTime?
+  reviewedById    String?
+  reviewNotes     String?
+  
+  // Relations
+  test            VisionTest @relation(fields: [testId], references: [id], onDelete: Cascade)
+  patient         Patient    @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  clinic          Clinic?    @relation(fields: [clinicId], references: [id])
+  reviewedBy      ClinicStaff? @relation("ReviewedReports", fields: [reviewedById], references: [id])
+}
+
+// Appointment model
+model Appointment {
+  id              String   @id @default(cuid())
+  patientId       String
+  clinicId        String
+  scheduledFor    DateTime
+  reason          String
+  notes           String?
+  status          AppointmentStatus @default(SCHEDULED)
+  createdAt       DateTime @default(now())
+  
+  // Relations
+  patient         Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  clinic          Clinic   @relation(fields: [clinicId], references: [id])
+}
+
+// NextAuth models
+model Account {
+  id                 String  @id @default(cuid())
+  userId             String
+  type               String
+  provider           String
+  providerAccountId  String
+  refresh_token      String?  @db.Text
+  access_token       String?  @db.Text
+  expires_at         Int?
+  token_type         String?
+  scope              String?
+  id_token           String?  @db.Text
+  session_state      String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// Enums
+enum UserRole {
+  PATIENT
+  CLINIC_STAFF
+  ADMIN
+}
+
+enum TestType {
+  VISUAL_ACUITY
+  CONTRAST_SENSITIVITY
+  COLOR_BLINDNESS
+  AMSLER_GRID
+  NEAR_VISION
+  FAR_VISION
+  COMPREHENSIVE
+}
+
+enum TriageLevel {
+  URGENT
+  HIGH
+  MEDIUM
+  LOW
+  ROUTINE
+}
+
+enum ReportStatus {
+  PENDING
+  REVIEWED
+  ARCHIVED
+}
+
+enum AppointmentStatus {
+  SCHEDULED
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+}
